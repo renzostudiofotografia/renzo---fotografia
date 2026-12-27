@@ -327,6 +327,52 @@ class SiteEditorTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_an_existing_r2_jpg_without_a_local_copy_can_be_read_and_uses_a_corrected_public_origin(): void
+    {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('The GD extension is required to generate the JPEG.');
+        }
+
+        Storage::fake('local');
+        $accountId = str_repeat('a', 32);
+        $image = UploadedFile::fake()->image('foto guardada.jpg', 120, 80);
+        $path = 'site-media/foto guardada.jpg';
+        $encodedPath = 'site-media/foto%20guardada.jpg';
+        $bytes = file_get_contents($image->getPathname());
+        config(['services.cloudflare_r2' => [
+            'account_id' => $accountId,
+            'bucket' => 'renzo-fotos',
+            'access_key_id' => 'exampleaccesskey',
+            'secret_access_key' => 'example-secret-key',
+            'public_url' => 'https://estudio.example.test',
+            'optimize' => false,
+        ]]);
+        $asset = MediaAsset::create([
+            'name' => 'foto guardada.jpg', 'alt' => '', 'mime_type' => 'image/jpeg', 'size' => strlen($bytes),
+            'provider' => 'r2', 'path' => $path, 'cloudflare_id' => $path,
+            'cloudflare_url' => 'https://estudio.example.test/'.$encodedPath,
+        ]);
+        $apiUrl = 'https://'.$accountId.'.r2.cloudflarestorage.com/renzo-fotos/'.$encodedPath;
+        $publicUrl = 'https://fotos.example.test/'.$encodedPath;
+        Http::preventStrayRequests();
+        Http::fake([
+            'estudio.example.test/*' => Http::response('', 404, ['Content-Type' => 'text/html']),
+            $apiUrl => Http::response($bytes, 200, ['Content-Type' => 'image/jpeg']),
+            $publicUrl => Http::response('', 200, ['Content-Type' => 'image/jpeg']),
+        ]);
+
+        $mediaPath = route('media.show', $asset, absolute: false);
+        $this->get($mediaPath)->assertOk()->assertHeader('Content-Type', 'image/jpeg')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')->assertStreamedContent($bytes);
+        Http::assertSent(fn ($request): bool => $request->url() === $apiUrl && $request->method() === 'GET'
+            && $request->hasHeader('Authorization') && $request->body() === '');
+
+        config(['services.cloudflare_r2.public_url' => 'https://fotos.example.test']);
+        $this->get($mediaPath)->assertRedirect($publicUrl);
+        Http::assertSentCount(3);
+        $this->assertSame('https://estudio.example.test/'.$encodedPath, $asset->fresh()->cloudflare_url);
+    }
+
     public function test_media_metadata_accepts_blank_descriptions_without_losing_the_image(): void
     {
         Storage::fake('local');

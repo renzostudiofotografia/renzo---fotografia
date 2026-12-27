@@ -4,6 +4,7 @@ namespace App;
 
 use App\Models\MediaAsset;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -13,6 +14,11 @@ class CloudflareR2
 {
     public function configured(): bool
     {
+        return $this->hasBucketCredentials() && $this->publicOrigin() !== null;
+    }
+
+    private function hasBucketCredentials(): bool
+    {
         $accountId = config('services.cloudflare_r2.account_id');
         $bucket = config('services.cloudflare_r2.bucket');
         $accessKeyId = config('services.cloudflare_r2.access_key_id');
@@ -21,8 +27,7 @@ class CloudflareR2
         return is_string($accountId) && preg_match('/\A[a-f0-9]{32}\z/i', $accountId) === 1
             && is_string($bucket) && preg_match('/\A[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\z/', $bucket) === 1
             && is_string($accessKeyId) && ctype_alnum($accessKeyId)
-            && is_string($secretAccessKey) && trim($secretAccessKey) !== ''
-            && $this->publicOrigin() !== null;
+            && is_string($secretAccessKey) && trim($secretAccessKey) !== '';
     }
 
     public function upload(MediaAsset $asset): void
@@ -34,8 +39,8 @@ class CloudflareR2
             throw ValidationException::withMessages(['image' => 'Configura Cloudflare R2 antes de enviar fotografías.']);
         }
 
-        $segments = explode('/', $asset->path);
-        if ($segments[0] !== 'site-media' || count($segments) < 2 || array_intersect(['', '.', '..'], $segments) !== []) {
+        $objectPath = $this->objectPath($asset->path);
+        if ($objectPath === null) {
             throw ValidationException::withMessages(['image' => 'La fotografía no tiene una ubicación válida en la biblioteca.']);
         }
 
@@ -44,10 +49,11 @@ class CloudflareR2
             throw ValidationException::withMessages(['image' => 'No se encontró la fotografía guardada en el servidor.']);
         }
 
-        $objectPath = '/'.implode('/', array_map('rawurlencode', $segments));
-        $host = strtolower(config('services.cloudflare_r2.account_id')).'.r2.cloudflarestorage.com';
-        $requestPath = '/'.config('services.cloudflare_r2.bucket').$objectPath;
-        $headers = $this->signedHeaders($host, $requestPath, $asset->mime_type, $contents);
+        [$host, $requestPath] = $this->bucketEndpoint($objectPath);
+        $headers = $this->signedHeaders('PUT', $host, $requestPath, [
+            'Cache-Control' => 'public, max-age=86400',
+            'Content-Type' => $asset->mime_type,
+        ], $contents);
 
         $response = Http::connectTimeout(10)->timeout(60)->withoutRedirecting()
             ->withBody($contents, $asset->mime_type)->replaceHeaders($headers)
@@ -67,41 +73,75 @@ class CloudflareR2
     public function deliveryUrl(MediaAsset $asset): ?string
     {
         $url = $asset->cloudflare_url;
-        if ($asset->provider !== 'r2' || ! $this->isHttpsUrl($url)) {
-            return null;
-        }
 
+        return $asset->provider === 'r2' && $this->isHttpsUrl($url) ? $url : null;
+    }
+
+    public function isR2Image(MediaAsset $asset): bool
+    {
+        return $asset->provider === 'r2' && in_array($asset->mime_type, ['image/jpeg', 'image/png', 'image/webp'], true);
+    }
+
+    public function availableImageUrl(MediaAsset $asset): ?string
+    {
         $origin = $this->publicOrigin();
-        if (! str_starts_with($asset->mime_type, 'image/') || ! config('services.cloudflare_r2.optimize') || $origin === null || ! str_starts_with($url, $origin.'/')) {
-            return $url;
+        $objectPath = $this->objectPath($asset->cloudflare_id ?? $asset->path);
+        if ($origin === null || $objectPath === null) {
+            return null;
         }
 
         $host = parse_url($origin, PHP_URL_HOST);
-        if ($host === 'r2.dev' || str_ends_with($host, '.r2.dev')) {
-            return $url;
+        if (config('services.cloudflare_r2.optimize') && $host !== 'r2.dev' && ! str_ends_with($host, '.r2.dev')) {
+            $optimizedUrl = $origin.'/cdn-cgi/image/width=1920,fit=scale-down,format=auto,onerror=redirect'.$objectPath;
+            if ($this->respondsWithImage($optimizedUrl)) {
+                return $optimizedUrl;
+            }
         }
 
-        return $origin.'/cdn-cgi/image/width=1920,fit=scale-down,format=auto,onerror=redirect'.substr($url, strlen($origin));
+        $originalUrl = $origin.$objectPath;
+
+        return $this->respondsWithImage($originalUrl) ? $originalUrl : null;
     }
 
-    public function availableImageUrl(MediaAsset $asset, string $deliveryUrl): ?string
+    public function readImage(MediaAsset $asset): ?Response
     {
-        $origin = $this->publicOrigin();
-        if ($origin === null || ! str_starts_with($deliveryUrl, $origin.'/')) {
+        if (! $this->isR2Image($asset) || ! $this->hasBucketCredentials()) {
             return null;
         }
 
-        $originalUrl = $asset->cloudflare_url;
-        if ($this->respondsWithImage($deliveryUrl)) {
-            return $deliveryUrl;
+        $objectPath = $this->objectPath($asset->cloudflare_id ?? $asset->path);
+        if ($objectPath === null) {
+            return null;
         }
 
-        if (is_string($originalUrl) && $originalUrl !== $deliveryUrl && str_starts_with($originalUrl, $origin.'/')
-            && $this->respondsWithImage($originalUrl)) {
-            return $originalUrl;
+        [$host, $requestPath] = $this->bucketEndpoint($objectPath);
+        try {
+            $response = Http::connectTimeout(2)->timeout(15)->withoutRedirecting()
+                ->replaceHeaders($this->signedHeaders('GET', $host, $requestPath))
+                ->get('https://'.$host.$requestPath);
+        } catch (ConnectionException) {
+            return null;
         }
 
-        return null;
+        $contentType = strtolower(trim(explode(';', $response->header('Content-Type'), 2)[0]));
+
+        return $response->ok() && $contentType === $asset->mime_type ? $response : null;
+    }
+
+    private function objectPath(string $path): ?string
+    {
+        $segments = explode('/', $path);
+        if ($segments[0] !== 'site-media' || count($segments) < 2 || array_intersect(['', '.', '..'], $segments) !== []) {
+            return null;
+        }
+
+        return '/'.implode('/', array_map('rawurlencode', $segments));
+    }
+
+    /** @return array{string, string} */
+    private function bucketEndpoint(string $objectPath): array
+    {
+        return [strtolower(config('services.cloudflare_r2.account_id')).'.r2.cloudflarestorage.com', '/'.config('services.cloudflare_r2.bucket').$objectPath];
     }
 
     private function respondsWithImage(string $url): bool
@@ -140,15 +180,17 @@ class CloudflareR2
             && parse_url($url, PHP_URL_QUERY) === null && parse_url($url, PHP_URL_FRAGMENT) === null;
     }
 
-    /** @return array<string, string> */
-    private function signedHeaders(string $host, string $path, string $contentType, string $contents): array
+    /**
+     * @param  array<string, string>  $additionalHeaders
+     * @return array<string, string>
+     */
+    private function signedHeaders(string $method, string $host, string $path, array $additionalHeaders = [], string $contents = ''): array
     {
         $timestamp = now('UTC')->format('Ymd\THis\Z');
         $date = substr($timestamp, 0, 8);
         $payloadHash = hash('sha256', $contents);
         $headers = [
-            'Cache-Control' => 'public, max-age=86400',
-            'Content-Type' => $contentType,
+            ...$additionalHeaders,
             'Host' => $host,
             'X-Amz-Content-Sha256' => $payloadHash,
             'X-Amz-Date' => $timestamp,
@@ -160,7 +202,7 @@ class CloudflareR2
             $canonicalHeaders .= strtolower($name).':'.$value."\n";
         }
         $signedHeaders = strtolower(implode(';', array_keys($headers)));
-        $canonicalRequest = implode("\n", ['PUT', $path, '', $canonicalHeaders, $signedHeaders, $payloadHash]);
+        $canonicalRequest = implode("\n", [$method, $path, '', $canonicalHeaders, $signedHeaders, $payloadHash]);
 
         $scope = $date.'/auto/s3/aws4_request';
         $stringToSign = implode("\n", ['AWS4-HMAC-SHA256', $timestamp, $scope, hash('sha256', $canonicalRequest)]);
