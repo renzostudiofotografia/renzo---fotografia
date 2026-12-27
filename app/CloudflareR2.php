@@ -3,6 +3,8 @@
 namespace App;
 
 use App\Models\MediaAsset;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -80,6 +82,39 @@ class CloudflareR2
         }
 
         return $origin.'/cdn-cgi/image/width=1920,fit=scale-down,format=auto,onerror=redirect'.substr($url, strlen($origin));
+    }
+
+    public function availableImageUrl(MediaAsset $asset, string $deliveryUrl): ?string
+    {
+        $origin = $this->publicOrigin();
+        if ($origin === null || ! str_starts_with($deliveryUrl, $origin.'/')) {
+            return null;
+        }
+
+        $originalUrl = $asset->cloudflare_url;
+        if ($this->respondsWithImage($deliveryUrl)) {
+            return $deliveryUrl;
+        }
+
+        if (is_string($originalUrl) && $originalUrl !== $deliveryUrl && str_starts_with($originalUrl, $origin.'/')
+            && $this->respondsWithImage($originalUrl)) {
+            return $originalUrl;
+        }
+
+        return null;
+    }
+
+    private function respondsWithImage(string $url): bool
+    {
+        return Cache::remember('r2-image-delivery:'.hash('sha256', $url), 60, function () use ($url): bool {
+            try {
+                $response = Http::connectTimeout(1)->timeout(2)->withoutRedirecting()->head($url);
+            } catch (ConnectionException) {
+                return false;
+            }
+
+            return $response->successful() && str_starts_with(strtolower($response->header('Content-Type')), 'image/');
+        });
     }
 
     private function publicOrigin(): ?string

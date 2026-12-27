@@ -14,19 +14,34 @@ class MediaController extends Controller
 
     public function show(MediaAsset $asset): BinaryFileResponse|RedirectResponse
     {
+        $disk = Storage::disk('local');
         $r2Url = $this->r2->deliveryUrl($asset);
         if ($r2Url !== null) {
-            return redirect()->away($r2Url, 302, ['Cache-Control' => 'private, max-age=300']);
+            if (! str_starts_with($asset->mime_type, 'image/') || ! $disk->exists($asset->path)) {
+                return redirect()->away($r2Url, 302, ['Cache-Control' => 'private, max-age=300']);
+            }
+
+            $availableUrl = $this->r2->availableImageUrl($asset, $r2Url);
+            if ($availableUrl !== null) {
+                return redirect()->away($availableUrl, 302, ['Cache-Control' => 'private, max-age=60']);
+            }
+
+            return $this->localFile($asset, 60);
         }
 
         if ($asset->provider === 'cloudflare' && str_starts_with($asset->cloudflare_url ?? '', 'https://imagedelivery.net/')) {
             return redirect()->away($asset->cloudflare_url);
         }
-        abort_unless(Storage::disk('local')->exists($asset->path), 404);
+        abort_unless($disk->exists($asset->path), 404);
 
+        return $this->localFile($asset, 86400);
+    }
+
+    private function localFile(MediaAsset $asset, int $cacheSeconds): BinaryFileResponse
+    {
         return response()->file(Storage::disk('local')->path($asset->path), [
             'Content-Type' => $asset->mime_type, 'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'public, max-age=86400',
+            'Cache-Control' => 'public, max-age='.$cacheSeconds,
         ]);
     }
 }

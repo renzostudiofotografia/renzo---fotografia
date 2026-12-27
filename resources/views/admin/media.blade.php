@@ -1,6 +1,14 @@
 @extends('admin.layout')
 @section('title', 'Biblioteca multimedia')
-@push('styles')<style>.media-card>video{display:block;width:100%;height:220px;object-fit:contain;background:#172019}</style>@endpush
+@push('styles')
+<style>
+    .media-card > video { display: block; width: 100%; height: 220px; object-fit: contain; background: #172019; }
+    .photo-upload-preview { margin: .85rem 0 0; }
+    .photo-upload-preview img { max-height: 180px; border-radius: 6px; }
+    .photo-upload-preview figcaption { margin-top: .5rem; color: var(--muted); font-size: .75rem; }
+    [data-photo-preview-error]:empty { display: none; }
+</style>
+@endpush
 @section('content')
 <main class="page-padding">
     <div class="page-intro">
@@ -13,7 +21,22 @@
             <span class="connection-pill">○ Almacenamiento local activo</span>
         @endif
     </div>
-    <form class="upload-card" action="{{ route('admin.upload') }}" method="POST" enctype="multipart/form-data">@csrf<div class="upload-icon">↑</div><div><h2>Añade una nueva fotografía</h2><p>JPG, PNG o WebP · hasta 12 MB · máximo 10 000 px por lado</p><input type="file" name="image" accept="image/jpeg,image/png,image/webp" required aria-label="Seleccionar fotografía"><label class="field compact">Descripción de la imagen<input name="alt" maxlength="200" placeholder="Ej. Pareja al atardecer en el Valle Sagrado"></label></div><button class="button primary" type="submit">Subir a mi biblioteca →</button></form>
+    <form class="upload-card" action="{{ route('admin.upload') }}" method="POST" enctype="multipart/form-data" data-photo-upload>
+        @csrf
+        <div class="upload-icon">↑</div>
+        <div>
+            <h2>Añade una nueva fotografía</h2>
+            <p id="photo-upload-help">JPG, PNG o WebP · hasta 12 MB · máximo 10 000 px por lado</p>
+            <input type="file" name="image" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required aria-label="Seleccionar fotografía" aria-describedby="photo-upload-help photo-preview-error">
+            <figure class="photo-upload-preview" data-photo-preview hidden>
+                <img alt="Vista previa de la fotografía seleccionada">
+                <figcaption>Vista previa. Pulsa «Subir a mi biblioteca» para guardar la foto.</figcaption>
+            </figure>
+            <span class="field-error" id="photo-preview-error" data-photo-preview-error role="status"></span>
+            <label class="field compact">Descripción de la imagen<input name="alt" maxlength="200" placeholder="Ej. Pareja al atardecer en el Valle Sagrado"></label>
+        </div>
+        <button class="button primary" type="submit">Subir a mi biblioteca →</button>
+    </form>
     @unless($r2Ready || $cloudflareReady)<div class="inline-note">Tus fotografías ya se pueden utilizar en el sitio. Cuando conectes Cloudflare, podrás enviarlas desde sus tarjetas sin cambiar los enlaces.</div>@endunless
     <div class="section-heading"><h2>Tu biblioteca <span class="count-badge">{{ $mediaCount }}</span></h2><a class="text-link" href="{{ route('admin.edit', 'home_hero') }}">Usar imágenes en el editor →</a></div>
     @if($assets->isEmpty())

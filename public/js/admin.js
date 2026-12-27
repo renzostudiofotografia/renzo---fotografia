@@ -1,4 +1,36 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const photoUpload = document.querySelector('[data-photo-upload]');
+    if (photoUpload) {
+        const photoInput = photoUpload.elements.namedItem('image');
+        const photoPreview = photoUpload.querySelector('[data-photo-preview]');
+        const previewImage = photoPreview.querySelector('img');
+        const previewError = photoUpload.querySelector('[data-photo-preview-error]');
+        let previewUrl;
+
+        photoInput.addEventListener('change', async () => {
+            photoPreview.hidden = true;
+            previewError.textContent = '';
+            previewImage.removeAttribute('src');
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            previewUrl = undefined;
+
+            const photo = photoInput.files[0];
+            if (!photo) return;
+
+            const selectedUrl = URL.createObjectURL(photo);
+            previewUrl = selectedUrl;
+            previewImage.src = selectedUrl;
+            try {
+                await previewImage.decode();
+                if (previewUrl === selectedUrl) photoPreview.hidden = false;
+            } catch {
+                if (previewUrl === selectedUrl) {
+                    previewError.textContent = 'No se pudo mostrar la vista previa. Comprueba que el archivo sea un JPG, PNG o WebP válido.';
+                }
+            }
+        });
+    }
+
     const form = document.querySelector('#section-form');
     const saveState = document.querySelector('#save-state');
     let dirty = false;
