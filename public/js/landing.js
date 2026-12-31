@@ -593,25 +593,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const floatingCta = document.querySelector('[data-floating-cta]');
     if (floatingCta) {
-        let formVisible = false;
+        let contactVisible = false;
         let footerVisible = false;
         const updateFloatingCta = () => {
             const editingForm = document.activeElement?.matches('input:not([type=hidden]), textarea, select');
-            floatingCta.hidden = formVisible || footerVisible || Boolean(editingForm);
+            floatingCta.hidden = contactVisible || footerVisible || Boolean(editingForm);
         };
         document.addEventListener('focusin', updateFloatingCta);
         document.addEventListener('focusout', () => window.requestAnimationFrame(updateFloatingCta));
         if ('IntersectionObserver' in window) {
-            const form = document.querySelector('[data-lead-form]');
+            const contact = document.querySelector('[data-lead-form], #contacto .landing-whatsapp--inline');
             const footer = document.querySelector('.landing-footer');
             const observer = new IntersectionObserver((entries) => {
                 entries.forEach((entry) => {
-                    if (entry.target === form) formVisible = entry.isIntersecting;
+                    if (entry.target === contact) contactVisible = entry.isIntersecting;
                     if (entry.target === footer) footerVisible = entry.isIntersecting;
                 });
                 updateFloatingCta();
             }, { threshold: 0.08 });
-            if (form) observer.observe(form);
+            if (contact) observer.observe(contact);
             if (footer) observer.observe(footer);
         }
         updateFloatingCta();

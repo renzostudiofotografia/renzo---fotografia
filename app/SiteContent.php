@@ -56,6 +56,11 @@ class SiteContent
         return data_get($this->content, $key, $default);
     }
 
+    public function whatsappUrl(): ?string
+    {
+        return LandingContent::whatsappUrl($this->get('branding.phone_link'));
+    }
+
     /** @return array<int, string> */
     public function pageSections(string $page): array
     {

@@ -258,9 +258,6 @@ class SiteEditorTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([
             $accountId.'.r2.cloudflarestorage.com/renzo-fotos/site-media/*' => Http::sequence()->pushStatus(503)->pushStatus(200),
-            'fotos.example.test/site-media/*' => Http::response('', 200, ['Content-Type' => 'image/webp']),
-            'fotos.example.test/cdn-cgi/image/*' => Http::sequence()
-                ->pushStatus(403)->push('', 200, ['Content-Type' => 'image/webp']),
         ]);
 
         $this->actingAs($this->owner());
@@ -274,21 +271,15 @@ class SiteEditorTest extends TestCase
         $this->from('/admin/media')->post('/admin/media/'.$asset->id.'/r2')->assertSessionHasNoErrors();
         $this->assertSame('r2', $asset->fresh()->provider);
         Storage::disk('local')->assertExists($asset->path);
-        $this->get('/media/'.$asset->id)->assertRedirect('https://fotos.example.test/'.$asset->path);
-        config(['services.cloudflare_r2.optimize' => true]);
-        $this->get('/media/'.$asset->id)->assertRedirect('https://fotos.example.test/'.$asset->path);
-        $this->travel(61)->seconds();
-        $this->get('/media/'.$asset->id)->assertRedirect(
-            'https://fotos.example.test/cdn-cgi/image/width=1920,fit=scale-down,format=auto,onerror=redirect/'.$asset->path,
-        );
+        $this->get('/media/'.$asset->id)->assertOk()->assertHeader('Content-Type', 'image/webp');
         $this->get('/admin/integrations')->assertDontSee('example-secret-key');
-        Http::assertSentCount(5);
+        Http::assertSentCount(2);
     }
 
-    public function test_an_r2_jpg_with_an_unavailable_public_url_is_served_from_the_local_copy(): void
+    public function test_an_r2_png_is_served_locally_for_the_library_and_site_preview(): void
     {
         if (! extension_loaded('gd')) {
-            $this->markTestSkipped('The GD extension is required to generate the JPEG.');
+            $this->markTestSkipped('The GD extension is required to generate the PNG.');
         }
 
         Storage::fake('local');
@@ -304,10 +295,9 @@ class SiteEditorTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([
             $accountId.'.r2.cloudflarestorage.com/renzo-fotos/site-media/*' => Http::response('', 200),
-            'fotos.example.test/site-media/*' => Http::response('', 403, ['Content-Type' => 'text/html']),
         ]);
 
-        $image = UploadedFile::fake()->image('foto.jpg', 120, 80);
+        $image = UploadedFile::fake()->image('foto.png', 120, 80);
         $this->actingAs($this->owner())->from('/admin/media')
             ->post('/admin/media', ['image' => $image])->assertSessionHasNoErrors()->assertSessionHas('status');
         $asset = MediaAsset::firstOrFail();
@@ -321,10 +311,9 @@ class SiteEditorTest extends TestCase
         $this->put('/admin/editor/home_hero', ['revision' => 0, 'data' => $data])->assertSessionHasNoErrors();
         $this->get('/?editor_preview=1')->assertOk()->assertSee("background-image: url('".$mediaUrl."')", false);
 
-        $response = $this->get($mediaPath)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $response = $this->get($mediaPath)->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->assertFileEquals($image->getPathname(), $response->baseResponse->getFile()->getPathname());
-        $this->get($mediaPath)->assertOk();
-        Http::assertSentCount(2);
+        Http::assertSentCount(1);
     }
 
     public function test_an_existing_r2_jpg_without_a_local_copy_can_be_read_and_uses_a_corrected_public_origin(): void
@@ -357,7 +346,8 @@ class SiteEditorTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([
             'estudio.example.test/*' => Http::response('', 404, ['Content-Type' => 'text/html']),
-            $apiUrl => Http::response($bytes, 200, ['Content-Type' => 'image/jpeg']),
+            $apiUrl => Http::sequence()->push($bytes, 200, ['Content-Type' => 'image/jpeg'])->pushStatus(403)->pushStatus(403),
+            'fotos.example.test/cdn-cgi/image/*' => Http::response('', 403),
             $publicUrl => Http::response('', 200, ['Content-Type' => 'image/jpeg']),
         ]);
 
@@ -366,10 +356,14 @@ class SiteEditorTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff')->assertStreamedContent($bytes);
         Http::assertSent(fn ($request): bool => $request->url() === $apiUrl && $request->method() === 'GET'
             && $request->hasHeader('Authorization') && $request->body() === '');
+        Http::assertSentCount(1);
 
-        config(['services.cloudflare_r2.public_url' => 'https://fotos.example.test']);
+        config(['services.cloudflare_r2.public_url' => 'https://fotos.example.test', 'services.cloudflare_r2.optimize' => true]);
         $this->get($mediaPath)->assertRedirect($publicUrl);
-        Http::assertSentCount(3);
+
+        config(['services.cloudflare_r2.public_url' => 'https://estudio.example.test', 'services.cloudflare_r2.optimize' => false]);
+        $this->get($mediaPath)->assertNotFound()->assertHeaderMissing('Location');
+        Http::assertSentCount(6);
         $this->assertSame('https://estudio.example.test/'.$encodedPath, $asset->fresh()->cloudflare_url);
     }
 

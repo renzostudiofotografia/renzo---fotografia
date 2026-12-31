@@ -72,7 +72,9 @@
                 <p class="info-text">{{ $site->get('contact_contact_section.field_21') }}</p>
                 <ul class="info-list">
                     <li><strong>{{ $site->get('contact_contact_section.field_22') }}</strong><a href="mailto:{{ $site->get('branding.email') }}">{{ $site->get('branding.email') }}</a></li>
-                    <li><strong>{{ $site->get('contact_contact_section.field_23') }}</strong><a href="https://wa.me/{{ $site->get('branding.phone_link') }}" target="_blank" rel="noopener noreferrer">{{ $site->get('branding.phone_display') }}</a></li>
+                    @if($whatsappUrl = $site->whatsappUrl())
+                        <li><strong>{{ $site->get('contact_contact_section.field_23') }}</strong><a href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">{{ $site->get('branding.phone_display') }}</a></li>
+                    @endif
                     <li><strong>{{ $site->get('contact_contact_section.field_24') }}</strong><span>{{ $site->get('branding.location') }} — disponible para viajes.</span></li>
                 </ul>
             </div>

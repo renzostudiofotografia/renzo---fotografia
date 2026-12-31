@@ -148,7 +148,7 @@ class LandingPageController extends Controller
             $data = $this->content->hydrate($landing->draft);
         }
 
-        return response()->view('pages.landing', ['landing' => $landing, 'data' => $data, 'preview' => true])
+        return response()->view('pages.landing', ['landing' => $landing, 'data' => $this->content->forDisplay($data), 'preview' => true])
             ->header('Cache-Control', 'private, no-store')
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }
@@ -161,12 +161,15 @@ class LandingPageController extends Controller
             $this->checkRevision($request, $current);
             $data = $this->content->validate($this->content->hydrate($current->draft));
             $visible = collect($data['sections'])->where('enabled', true);
-            $formCount = $visible->where('type', 'lead')->count();
-            if ($visible->where('type', 'hero')->count() !== 1 || $formCount > 1) {
-                throw ValidationException::withMessages(['data.sections' => 'La landing debe tener una sola portada visible y como máximo un formulario de contacto visible.']);
+            $contactCount = $visible->where('type', 'lead')->count();
+            if ($visible->where('type', 'hero')->count() !== 1 || $contactCount > 1) {
+                throw ValidationException::withMessages(['data.sections' => 'La landing debe tener una sola portada visible y como máximo una sección de contacto visible.']);
             }
-            if ($this->content->primaryButtonUrl($data) === '#contacto' && $formCount === 0) {
-                throw ValidationException::withMessages(['data.sections' => 'Activa el formulario de contacto o cambia el destino del botón de la portada por un enlace a WhatsApp u otra página.']);
+            if ($this->content->primaryButtonUrl($data) === '#contacto' && $contactCount === 0) {
+                throw ValidationException::withMessages(['data.sections' => 'Activa la sección de contacto o cambia el destino del botón de la portada por un enlace directo.']);
+            }
+            if ($data['contact_mode'] === 'whatsapp' && LandingContent::whatsappUrl($data['whatsapp']) === null) {
+                throw ValidationException::withMessages(['data.whatsapp' => 'Ingresa tu número de WhatsApp con código de país antes de publicar con ese canal de contacto.']);
             }
             if ($data['hero_media'] === 'video' && blank($data['hero_video_url'])) {
                 throw ValidationException::withMessages(['data.hero_video_url' => 'Sube un video o añade su enlace antes de publicar una portada de video.']);
@@ -251,7 +254,9 @@ class LandingPageController extends Controller
             return redirect(route('landing.show', $landing->slug).($query ? '?'.$query : ''), 301);
         }
 
-        return response()->view('pages.landing', ['landing' => $landing, 'data' => $this->content->hydrate($landing->published), 'preview' => false])
+        $data = $this->content->hydrate($landing->published);
+
+        return response()->view('pages.landing', ['landing' => $landing, 'data' => $this->content->forDisplay($data), 'preview' => false])
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -259,6 +264,8 @@ class LandingPageController extends Controller
     {
         $landing = $this->published($slug);
         $published = $this->content->hydrate($landing->published);
+        abort_if($published['contact_mode'] === 'whatsapp', 404);
+
         $experiences = collect($published['experiences'])->filter(static fn (array $item): bool => $item['enabled'] && filled($item['name']));
         $data = $request->validate([
             'submission_id' => ['required', 'uuid'],

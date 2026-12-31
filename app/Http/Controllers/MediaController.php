@@ -17,13 +17,8 @@ class MediaController extends Controller
     {
         $disk = Storage::disk('local');
         if ($this->r2->isR2Image($asset)) {
-            $availableUrl = $this->r2->availableImageUrl($asset);
-            if ($availableUrl !== null) {
-                return redirect()->away($availableUrl, 302, ['Cache-Control' => 'private, max-age=60']);
-            }
-
             if ($disk->exists($asset->path)) {
-                return $this->localFile($asset, 60);
+                return $this->localFile($asset, 86400);
             }
 
             $image = $this->r2->readImage($asset);
@@ -41,6 +36,11 @@ class MediaController extends Controller
                     'Cache-Control' => 'public, max-age=300',
                 ]);
             }
+
+            $availableUrl = $this->r2->availableImageUrl($asset);
+            abort_if($availableUrl === null, 404);
+
+            return redirect()->away($availableUrl, 302, ['Cache-Control' => 'private, max-age=60']);
         }
 
         $r2Url = $this->r2->deliveryUrl($asset);

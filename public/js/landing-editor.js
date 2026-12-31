@@ -544,7 +544,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const index = [...details.parentElement.children].indexOf(details);
             target = `[data-landing-section="${index}"]`;
         } else if (details === group) {
-            const sectionTypes = { buttons: 'hero', media: 'hero', motion: 'hero', trust: 'trust', stories: 'stories', about: 'about', experiences: 'experiences', process: 'process', benefits: 'benefits', gallery: 'gallery', offer: 'offer', testimonials: 'testimonials', faqs: 'faq', form: 'lead', conversion: 'lead', footer: 'closing' };
+            const sectionTypes = { buttons: 'hero', media: 'hero', motion: 'hero', trust: 'trust', stories: 'stories', about: 'about', experiences: 'experiences', process: 'process', benefits: 'benefits', gallery: 'gallery', offer: 'offer', testimonials: 'testimonials', faqs: 'faq', contact: 'lead', form: 'lead', conversion: 'lead', footer: 'closing' };
             const sectionType = sectionTypes[group.dataset.group];
             if (sectionType) target = `.section-${sectionType}`;
         }

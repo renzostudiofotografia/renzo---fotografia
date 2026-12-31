@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="{{ $site->fontUrl() }}" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/styles.css') }}?v={{ filemtime(public_path('css/styles.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/whatsapp.css') }}?v={{ filemtime(public_path('css/whatsapp.css')) }}">
     <style>
         :root {
             --fuente-titulo: '{{ $site->get('typography.heading_font') }}', serif;
@@ -34,6 +35,9 @@
     </main>
 
     <x-site.footer />
+    @if($whatsappUrl = $site->whatsappUrl())
+        <x-site.whatsapp-link :url="$whatsappUrl" :floating="true" />
+    @endif
     <script src="{{ asset('js/main.js') }}?v={{ filemtime(public_path('js/main.js')) }}" defer></script>
     @stack('scripts')
     @if($site->isPreview())

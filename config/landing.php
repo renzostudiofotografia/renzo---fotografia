@@ -7,7 +7,7 @@ $mediaFields = [
 ];
 $sectionMediaFields = array_map(static fn (array $field): array => [...$field, 'visible_for_sections' => ['text', 'about', 'closing']], $mediaFields);
 $sectionFields = [
-    'type' => ['label' => 'Tipo de sección', 'type' => 'select', 'options' => ['text' => 'Texto e imagen', 'hero' => 'Portada', 'trust' => 'Confianza y trayectoria', 'stories' => 'Historias reales', 'about' => 'Conoce al fotógrafo', 'experiences' => 'Experiencias de boda', 'process' => 'Cómo es la experiencia', 'closing' => 'Cierre emocional', 'benefits' => 'Beneficios', 'gallery' => 'Galería', 'offer' => 'Propuesta y precio', 'testimonials' => 'Testimonios', 'faq' => 'Preguntas frecuentes', 'lead' => 'Formulario de contacto']],
+    'type' => ['label' => 'Tipo de sección', 'type' => 'select', 'options' => ['text' => 'Texto e imagen', 'hero' => 'Portada', 'trust' => 'Confianza y trayectoria', 'stories' => 'Historias reales', 'about' => 'Conoce al fotógrafo', 'experiences' => 'Experiencias de boda', 'process' => 'Cómo es la experiencia', 'closing' => 'Cierre emocional', 'benefits' => 'Beneficios', 'gallery' => 'Galería', 'offer' => 'Propuesta y precio', 'testimonials' => 'Testimonios', 'faq' => 'Preguntas frecuentes', 'lead' => 'Contacto']],
     'enabled' => ['label' => 'Mostrar sección', 'type' => 'boolean', 'default' => true],
     'eyebrow' => ['label' => 'Texto pequeño sobre el título', 'type' => 'text'],
     'title' => ['label' => 'Título', 'type' => 'textarea', 'rows' => 2, 'max_length' => 500],
@@ -19,7 +19,7 @@ $sectionFields = [
     'button_label' => ['label' => 'Texto del botón (opcional)', 'type' => 'text'],
     'button_url' => [
         'label' => 'Destino del botón', 'type' => 'link', 'default' => '#contacto',
-        'help' => 'Escribe #contacto para el formulario de esta página o pega un enlace completo, por ejemplo https://wa.me/51987654321. El destino de la portada también se aplica al botón del encabezado y al botón fijo móvil.',
+        'help' => 'Escribe #contacto para ir a la sección de contacto o pega un enlace completo. El destino de la portada también se aplica al botón del encabezado y al botón flotante de la portada.',
     ],
     'custom_background' => ['label' => 'Personalizar fondo de esta sección', 'type' => 'boolean', 'default' => false],
     'background' => ['label' => 'Color de fondo de la sección', 'type' => 'color', 'default' => '#f5f1e9'],
@@ -215,7 +215,21 @@ return [
                 'question' => ['label' => 'Pregunta', 'type' => 'text'], 'answer' => ['label' => 'Respuesta', 'type' => 'textarea'],
             ]],
         ]],
-        'form' => ['label' => 'Formulario de consulta', 'description' => 'El nombre, WhatsApp y consentimiento son obligatorios. La consulta registra una solicitud; no confirma disponibilidad ni una reserva.', 'fields' => [
+        'contact' => ['label' => 'Canal de contacto', 'description' => 'Elige cómo te contactarán desde esta landing.', 'fields' => [
+            'contact_mode' => [
+                'label' => 'Mostrar en la sección de contacto', 'type' => 'select', 'default' => 'form',
+                'options' => ['form' => 'Formulario de consulta', 'whatsapp' => 'Solo WhatsApp'],
+            ],
+            'whatsapp' => [
+                'label' => 'Número de WhatsApp', 'type' => 'phone', 'default' => '',
+                'help' => 'Incluye el código de país y usa solo dígitos, por ejemplo 51987654321.',
+            ],
+            'whatsapp_floating' => [
+                'label' => 'Mostrar el botón flotante de WhatsApp', 'type' => 'boolean', 'default' => true,
+                'help' => 'Aparece al configurar un número. Funciona con cualquiera de los dos modos de contacto.',
+            ],
+        ]],
+        'form' => ['label' => 'Formulario de consulta', 'description' => 'Estos ajustes se aplican al elegir el formulario como canal de contacto. El nombre, teléfono y consentimiento son obligatorios.', 'fields' => [
             'form_two_step' => ['label' => 'Dividir el formulario en dos pasos', 'type' => 'boolean', 'default' => false],
             'require_event_date' => ['label' => 'Pedir la fecha como dato obligatorio', 'type' => 'boolean', 'default' => false],
             'show_location' => ['label' => 'Mostrar ciudad o locación de la boda', 'type' => 'boolean', 'default' => false],
@@ -234,12 +248,11 @@ return [
             'success_message' => ['label' => 'Mensaje después de enviar', 'type' => 'textarea'],
             'notification_email' => ['label' => 'Correo para avisos de nuevas consultas (opcional)', 'type' => 'email', 'default' => '', 'help' => 'Requiere que el servidor tenga un canal de correo configurado. Si lo dejas vacío, las consultas siguen guardándose en el panel.'],
         ]],
-        'conversion' => ['label' => 'Contacto y medición', 'description' => 'ViewContent mide visitas; Lead y generate_lead se envían después de guardar una consulta. Los eventos no incluyen nombres, teléfonos ni correos.', 'fields' => [
+        'conversion' => ['label' => 'Medición', 'description' => 'ViewContent mide visitas; Lead y generate_lead se envían después de guardar una consulta. Los eventos no incluyen nombres, teléfonos ni correos.', 'fields' => [
             'pixel_id' => ['label' => 'ID de Meta Pixel (solo números)', 'type' => 'pixel'],
             'track_view_content' => ['label' => 'Medir visitas con ViewContent', 'type' => 'boolean'],
             'track_lead' => ['label' => 'Medir clientes potenciales con Lead', 'type' => 'boolean'],
             'lead_value' => ['label' => 'Valor de un cliente potencial en soles', 'type' => 'decimal', 'min' => 0, 'max' => 1000000],
-            'whatsapp' => ['label' => 'WhatsApp con código de país (ej. 51987654321)', 'type' => 'phone'],
             'ga4_id' => ['label' => 'ID de medición de Google Analytics 4 (opcional)', 'type' => 'ga4', 'default' => '', 'help' => 'Introduce tu identificador G-XXXXXXXXXX. Déjalo vacío si no deseas cargar Google Analytics.'],
         ]],
         'footer' => ['label' => 'Contacto y pie de página', 'description' => 'Añade enlaces reales del estudio y las páginas legales vigentes.', 'fields' => [
@@ -275,7 +288,8 @@ return [
         'offer_label' => 'Una propuesta para ustedes', 'price' => 0, 'price_note' => 'La propuesta se prepara de acuerdo con la fecha, el lugar y los detalles de su celebración.',
         'price_visible' => true, 'offer_inclusions' => '', 'offer_extras' => '', 'calculator_enabled' => false, 'calculator_rates' => [],
         'calculator_title' => 'Diseña una primera idea de tu experiencia', 'calculator_note' => 'Este importe es orientativo. La propuesta final se confirma directamente con el estudio.', 'footer_note' => 'Todos los precios en soles (PEN).',
-        'pixel_id' => '', 'track_view_content' => true, 'track_lead' => true, 'lead_value' => 0, 'whatsapp' => '',
+        'pixel_id' => '', 'track_view_content' => true, 'track_lead' => true, 'lead_value' => 0,
+        'contact_mode' => 'form', 'whatsapp' => '', 'whatsapp_floating' => true,
         'ga4_id' => '', 'notification_email' => '',
         'contact_location' => '', 'contact_email' => '', 'instagram_url' => '', 'privacy_url' => '', 'terms_url' => '',
         'trust_metrics' => [], 'stories' => [], 'about_bio' => '', 'about_philosophy' => '', 'about_signature' => '', 'experiences' => [], 'process_steps' => [],

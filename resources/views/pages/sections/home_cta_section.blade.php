@@ -6,7 +6,9 @@
         <p class="cta-description">{{ $site->get('home_cta_section.field_3') }}</p>
         <div class="cta-buttons">
             <a class="cta-btn primary-btn" href="{{ $site->get('home_cta_section.field_6') }}">{{ $site->get('home_cta_section.field_4') }}</a>
-            <a class="cta-btn secondary-btn" href="https://wa.me/{{ $site->get('branding.phone_link') }}" target="_blank" rel="noopener noreferrer">{{ $site->get('home_cta_section.field_5') }}</a>
+            @if($whatsappUrl = $site->whatsappUrl())
+                <a class="cta-btn secondary-btn" href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">{{ $site->get('home_cta_section.field_5') }}</a>
+            @endif
         </div>
     </div>
 </section>

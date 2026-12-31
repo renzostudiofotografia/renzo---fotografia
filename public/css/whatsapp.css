@@ -1,0 +1,86 @@
+.landing-whatsapp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    min-height: 52px;
+    padding: 12px 20px;
+    gap: 10px;
+    border: 1px solid #ffffffbd;
+    border-radius: 40px;
+    color: #fff;
+    background-color: #176649;
+    box-shadow: 0 7px 22px #142c2533;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+    text-decoration: none;
+    transition: background-color .2s ease;
+}
+
+.landing-whatsapp .landing-icon {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+}
+
+.landing-whatsapp:is(:hover, :focus-visible) {
+    color: #fff;
+    background-color: #105038;
+}
+
+.landing-whatsapp:focus-visible {
+    outline: 2px solid #105038;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px #fff, 0 7px 22px #142c2533;
+}
+
+.landing-whatsapp--floating {
+    position: fixed;
+    z-index: 60;
+    right: calc(clamp(16px, 3vw, 28px) + env(safe-area-inset-right, 0px));
+    bottom: calc(clamp(16px, 3vw, 24px) + env(safe-area-inset-bottom, 0px));
+    min-height: 56px;
+    padding: 12px 15px;
+    gap: 0;
+    flex-direction: row-reverse;
+}
+
+.landing-whatsapp--floating .landing-whatsapp-label {
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 0;
+    transition: max-width .24s ease, margin-inline-end .24s ease, opacity .18s ease;
+}
+
+.landing-whatsapp--floating:is(:hover, :focus-visible) .landing-whatsapp-label {
+    max-width: 7rem;
+    margin-inline-end: 10px;
+    opacity: 1;
+}
+
+.landing-whatsapp-contact {
+    margin-top: 28px;
+}
+
+.landing-page:has(.landing-whatsapp--floating) .floating-cta {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 700px) {
+    .landing-page:has(.landing-whatsapp--floating) .floating-cta {
+        inset: auto calc(16px + env(safe-area-inset-right, 0px)) calc(84px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+        width: auto;
+        padding: 8px;
+        border-width: 1px;
+        border-radius: max(8px, var(--landing-button-radius));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .landing-whatsapp, .landing-whatsapp--floating .landing-whatsapp-label {
+        transition: none;
+    }
+}

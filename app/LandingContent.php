@@ -63,7 +63,7 @@ class LandingContent
         $fillIfBlank('contact_email', $site->get('branding.email', ''));
         $fillIfBlank('contact_location', $site->get('branding.location', ''));
         $phone = (string) $site->get('branding.phone_link', '');
-        if ($phone !== '51900000000' && preg_match('/^[0-9]{7,15}$/', $phone) === 1) {
+        if (self::whatsappUrl($phone) !== null) {
             $fillIfBlank('whatsapp', $phone);
         }
         $instagram = (string) $site->get('branding.instagram', '');
@@ -236,6 +236,48 @@ class LandingContent
         }
 
         return '#contacto';
+    }
+
+    public static function whatsappUrl(?string $phone): ?string
+    {
+        if ($phone === null || $phone === '51900000000' || preg_match('/^[1-9][0-9]{6,14}$/D', $phone) !== 1) {
+            return null;
+        }
+
+        $message = 'Hola, estoy organizando mi boda y me gustaría recibir más información sobre sus paquetes de fotografía y la disponibilidad para nuestra fecha. ¡Gracias!';
+
+        return 'https://wa.me/'.$phone.'?text='.rawurlencode($message);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function forDisplay(array $data): array
+    {
+        if ($data['contact_mode'] !== 'whatsapp') {
+            return $data;
+        }
+
+        $data['faqs'] = array_map(static fn (array $faq): array => match ([$faq['question'], $faq['answer']]) {
+            [
+                '¿Cómo consultamos la disponibilidad?',
+                'Envíen el formulario con la fecha y el lugar de su celebración. El estudio les responderá para revisar los detalles.',
+            ] => [
+                'question' => $faq['question'],
+                'answer' => 'Escríbannos por WhatsApp con la fecha y el lugar de su celebración para revisar la disponibilidad.',
+            ],
+            [
+                '¿Enviar el formulario confirma una reserva?',
+                'El formulario es una solicitud de información. La disponibilidad y las condiciones de reserva se confirman directamente con el estudio.',
+            ] => [
+                'question' => '¿Una consulta por WhatsApp confirma una reserva?',
+                'answer' => 'Pueden solicitar información por WhatsApp. La disponibilidad y las condiciones de reserva se confirman directamente con el estudio.',
+            ],
+            default => $faq,
+        }, $data['faqs']);
+
+        return $data;
     }
 
     /**

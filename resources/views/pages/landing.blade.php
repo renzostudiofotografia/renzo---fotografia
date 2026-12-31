@@ -11,9 +11,14 @@
     $rates = collect($data['calculator_rates'] ?? [])->filter(fn (array $item): bool => ($item['enabled'] ?? true) && filled($item['label'] ?? '') && (float) ($item['amount'] ?? 0) >= 0 && ($item['category'] !== 'coverage' || (float) $item['amount'] > 0));
     $lines = static fn (string $text): array => array_values(array_filter(array_map('trim', preg_split('/\R/', $text))));
     $fontFamilies = array_unique([$fonts[$data['heading_font']], $fonts[$data['body_font']]]);
+    $whatsappUrl = \App\LandingContent::whatsappUrl($data['whatsapp']);
+    $whatsappOnly = $data['contact_mode'] === 'whatsapp';
+    $showWhatsappFloating = $whatsappUrl && $data['whatsapp_floating'];
     $leadSection = collect($data['sections'])->first(fn (array $section): bool => $section['type'] === 'lead' && $section['enabled']);
     $primaryButtonUrl = app(\App\LandingContent::class)->primaryButtonUrl($data);
     $hasPrimaryDestination = $leadSection || $primaryButtonUrl !== '#contacto';
+    $showPrimaryFloating = $data['sticky_cta'] && $hasPrimaryDestination
+        && ! ($showWhatsappFloating && $whatsappOnly && $primaryButtonUrl === '#contacto');
     $heroSection = collect($data['sections'])->first(fn (array $section): bool => $section['type'] === 'hero' && $section['enabled']);
     $heroImages = collect($data['hero_images'])->filter(fn (array $image): bool => filled($image['image']))->values();
     if ($heroImages->isEmpty() && !empty($heroSection['image'])) { $heroImages->push(['image' => $heroSection['image'], 'alt' => $heroSection['alt']]); }
@@ -46,7 +51,7 @@
         'description' => $data['meta_description'], 'image' => $shareImage ? asset($shareImage) : null,
         'logo' => !empty($data['brand_logo']) ? asset($data['brand_logo']) : null,
         'email' => $data['contact_email'] ?? null,
-        'telephone' => $data['whatsapp'] ? '+'.$data['whatsapp'] : null,
+        'telephone' => $whatsappUrl ? '+'.$data['whatsapp'] : null,
         'areaServed' => $data['contact_location'] ?? null,
         'sameAs' => !empty($data['instagram_url']) ? [$data['instagram_url']] : null,
     ]);
@@ -75,6 +80,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={{ implode('&family=', $fontFamilies) }}&display=swap">
     <link rel="stylesheet" href="{{ asset('css/landing.css') }}?v={{ filemtime(public_path('css/landing.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/whatsapp.css') }}?v={{ filemtime(public_path('css/whatsapp.css')) }}">
     <style>
         :root {
             --landing-heading-font: '{{ $data['heading_font'] }}', serif;
@@ -126,6 +132,8 @@
             $sectionButtonUrl = $section['button_url'] ?: $primaryButtonUrl;
             if ($sectionButtonUrl === '#contacto' && !$leadSection) { $sectionButtonUrl = $primaryButtonUrl; }
             $isHero = $section['type'] === 'hero';
+            $isWhatsappContact = $section['type'] === 'lead' && $whatsappOnly;
+            $isSplitSection = in_array($section['type'], ['hero', 'lead', 'text', 'about']) && ! $isWhatsappContact;
             $globalAlignment = $data['text_alignment'] ?? 'section';
             $sectionAlignment = $section['alignment'] ?? 'inherit';
             $alignment = $globalAlignment !== 'section' ? $globalAlignment : ($sectionAlignment === 'inherit' ? 'left' : $sectionAlignment);
@@ -138,11 +146,11 @@
         @endphp
         <section id="{{ $sectionId }}" class="landing-section section-{{ $section['type'] }} align-{{ $alignment }} {{ $isHero ? 'hero-'.$heroLayout.' hero-media-'.$data['hero_media'].' hero-text-'.$heroTextPosition.' hero-mobile-'.($data['hero_mobile_layout'] ?? 'overlay') : '' }}" data-landing-section="{{ $sectionIndex }}" @if(in_array($section['type'], ['stories', 'gallery'])) data-analytics-section="portfolio" @elseif($section['type'] === 'experiences') data-analytics-section="experience" @endif aria-labelledby="heading-{{ $sectionIndex }}" style="--section-padding:{{ $section['padding'] }}px;@if($section['custom_background']) background-color:{{ $section['background'] }};@endif">
             @if($sectionAnchor)<span id="{{ $sectionAnchor }}" class="section-anchor" aria-hidden="true"></span>@endif
-            <div class="landing-container {{ in_array($section['type'], ['hero', 'lead', 'text', 'about']) ? 'landing-split' : '' }} {{ ($isHero && !$hasHeroMedia) || (in_array($section['type'], ['text', 'about']) && !$section['image'] && !$sectionHasVideo) ? 'without-image' : '' }}">
+            <div class="landing-container {{ $isSplitSection ? 'landing-split' : '' }} {{ ($isHero && !$hasHeroMedia) || (in_array($section['type'], ['text', 'about']) && !$section['image'] && !$sectionHasVideo) ? 'without-image' : '' }}">
                 <div class="section-intro reveal">
                     @if($section['eyebrow'])<p class="landing-eyebrow"><span aria-hidden="true"></span>{{ $section['eyebrow'] }}</p>@endif
                     <{{ $headingTag }} id="heading-{{ $sectionIndex }}">{{ $section['title'] }}</{{ $headingTag }}>
-                    @if($section['text'])<p class="landing-description">{{ $section['text'] }}</p>@endif
+                    @if($section['text'] && !$isWhatsappContact)<p class="landing-description">{{ $section['text'] }}</p>@endif
                     @if($section['type'] === 'about')
                         @if(!empty($data['about_bio']))<p class="landing-description about-biography">{{ $data['about_bio'] }}</p>@endif
                         @if(!empty($data['about_philosophy']))<p class="about-philosophy">{{ $data['about_philosophy'] }}</p>@endif
@@ -156,9 +164,15 @@
                             @if(!empty($data['brand_tagline']))<p class="hero-caption">{{ $data['brand_tagline'] }}</p>@endif
                         @endif
                     @endif
-                    @if($section['type'] === 'lead')
+                    @if($isWhatsappContact)
+                        @if($whatsappUrl)
+                            <div class="landing-whatsapp-contact"><x-site.whatsapp-link :url="$whatsappUrl" /></div>
+                        @elseif($preview)
+                            <p class="landing-description">Configura el número en «Canal de contacto» para mostrar el botón de WhatsApp.</p>
+                        @endif
+                    @elseif($section['type'] === 'lead')
                         @if(!empty($data['form_note']))<div class="contact-assurance">@include('pages.landing.icon', ['name' => $buttonIcon])<p>{{ $data['form_note'] }}</p></div>@endif
-                        @if($data['whatsapp'])<a class="landing-text-link" href="https://wa.me/{{ $data['whatsapp'] }}" target="_blank" rel="noopener noreferrer">También puedes escribir por WhatsApp @include('pages.landing.icon', ['name' => $buttonIcon])</a>@endif
+                        @if($whatsappUrl)<a class="landing-text-link" href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">También puedes escribir por WhatsApp @include('pages.landing.icon', ['name' => 'whatsapp'])</a>@endif
                         @if($section['image'])<img class="contact-image" src="{{ asset($section['image']) }}" alt="{{ $section['alt'] }}" loading="lazy" width="720" height="500">@endif
                     @endif
                 </div>
@@ -195,13 +209,13 @@
                     </div>
                     @else<div class="landing-gallery">@foreach($galleryImages as $image)<figure class="gallery-image reveal"><div class="gallery-image-frame">@if($hasVideo($image))@include('pages.landing.video', ['videoUrl' => $image['video_url'], 'videoPoster' => $image['video_poster'] ?: $image['image'], 'videoLabel' => $image['alt'] ?: 'Video de la galería', 'autoplay' => false, 'deferred' => false])@else<img src="{{ asset($image['image']) }}" alt="{{ $image['alt'] }}" loading="lazy" width="900" height="1100">@endif</div>@if($image['alt'])<figcaption>{{ $image['alt'] }}</figcaption>@endif</figure>@endforeach</div>@endif
                 @elseif($section['type'] === 'offer')
-                    <div class="offer-panel reveal"><div><span class="landing-eyebrow">{{ $data['offer_label'] }}</span>@if(($data['price_visible'] ?? true) && (float) $data['price'] > 0)<p class="offer-price"><span>S/</span> {{ number_format((float) $data['price'], 2, '.', ',') }}</p>@else<p class="offer-price price-on-request">Una propuesta a su medida</p>@endif @if($data['price_note'])<p class="offer-note">{{ $data['price_note'] }}</p>@endif @if(!empty($data['offer_inclusions']))<ul class="offer-inclusions">@foreach($lines($data['offer_inclusions']) as $inclusion)<li>{{ $inclusion }}</li>@endforeach</ul>@endif @if(!empty($data['offer_extras']))<p class="offer-note">{{ $data['offer_extras'] }}</p>@endif</div><div class="offer-actions">@if($hasPrimaryDestination)<a class="landing-button" href="{{ $sectionButtonUrl }}">{{ $sectionButton }} @include('pages.landing.icon', ['name' => $buttonIcon])</a>@endif @if($data['whatsapp'])<a class="landing-text-link" href="https://wa.me/{{ $data['whatsapp'] }}" target="_blank" rel="noopener noreferrer">Conversar por WhatsApp @include('pages.landing.icon', ['name' => 'chat-bubble-left-right'])</a>@endif</div></div>
+                    <div class="offer-panel reveal"><div><span class="landing-eyebrow">{{ $data['offer_label'] }}</span>@if(($data['price_visible'] ?? true) && (float) $data['price'] > 0)<p class="offer-price"><span>S/</span> {{ number_format((float) $data['price'], 2, '.', ',') }}</p>@else<p class="offer-price price-on-request">Una propuesta a su medida</p>@endif @if($data['price_note'])<p class="offer-note">{{ $data['price_note'] }}</p>@endif @if(!empty($data['offer_inclusions']))<ul class="offer-inclusions">@foreach($lines($data['offer_inclusions']) as $inclusion)<li>{{ $inclusion }}</li>@endforeach</ul>@endif @if(!empty($data['offer_extras']))<p class="offer-note">{{ $data['offer_extras'] }}</p>@endif</div><div class="offer-actions">@if($hasPrimaryDestination)<a class="landing-button" href="{{ $sectionButtonUrl }}">{{ $sectionButton }} @include('pages.landing.icon', ['name' => $buttonIcon])</a>@endif @if($whatsappUrl)<a class="landing-text-link" href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">Conversar por WhatsApp @include('pages.landing.icon', ['name' => 'whatsapp'])</a>@endif</div></div>
                     @if(($data['calculator_enabled'] ?? false) && $rates->where('category', 'coverage')->isNotEmpty())@include('pages.landing.calculator')@endif
                 @elseif($section['type'] === 'testimonials')
                     <div class="testimonials-grid">@foreach($testimonials as $testimonial)<figure class="testimonial-item reveal">@if($hasVideo($testimonial))<div class="testimonial-media">@include('pages.landing.video', ['videoUrl' => $testimonial['video_url'], 'videoPoster' => $testimonial['video_poster'] ?: $testimonial['image'], 'videoLabel' => 'Testimonio de '.$testimonial['name'], 'autoplay' => false, 'deferred' => false])</div>@endif @if($testimonial['quote'])<span class="quote-mark" aria-hidden="true">“</span><blockquote>{{ $testimonial['quote'] }}</blockquote>@endif<figcaption class="testimonial-person">@if($testimonial['image'])<img class="testimonial-photo" src="{{ asset($testimonial['image']) }}" alt="{{ $testimonial['name'] }}" loading="lazy" width="96" height="96">@else<span class="testimonial-initial" aria-hidden="true">{{ mb_substr($testimonial['name'], 0, 1) }}</span>@endif<div><strong>{{ $testimonial['name'] }}</strong>@if($testimonial['role'])<span>{{ $testimonial['role'] }}</span>@endif @if(!empty($testimonial['location']))<span>{{ $testimonial['location'] }}@if(!empty($testimonial['date'])) · {{ $testimonial['date'] }}@endif</span>@endif @if(($testimonial['rating'] ?? 0) > 0)<span class="testimonial-rating" aria-label="{{ $testimonial['rating'] }} de 5 estrellas">@for($star = 0; $star < $testimonial['rating']; $star++)@include('pages.landing.icon', ['name' => 'star'])@endfor</span>@endif @if(!empty($testimonial['review_url']))<a class="testimonial-source" href="{{ $testimonial['review_url'] }}" target="_blank" rel="noopener noreferrer">Leer reseña original @include('pages.landing.icon', ['name' => 'arrow-up-right'])</a>@endif</div></figcaption></figure>@endforeach</div>
                 @elseif($section['type'] === 'faq')
                     <div class="landing-faq">@foreach($data['faqs'] as $faq)<details class="faq-item reveal"><summary>{{ $faq['question'] }}@include('pages.landing.icon', ['name' => 'plus'])</summary><p>{{ $faq['answer'] }}</p></details>@endforeach</div>
-                @elseif($section['type'] === 'lead')
+                @elseif($section['type'] === 'lead' && !$isWhatsappContact)
                     @include('pages.landing.form')
                 @endif
                 @if(!in_array($section['type'], ['hero', 'text', 'about', 'closing', 'offer', 'lead']) && $section['button_label'])
@@ -211,7 +225,10 @@
         </section>
     @endforeach
     </main>
-    <footer class="landing-footer"><div class="footer-brand"><a href="#main-content" class="landing-brand">@if(!empty($data['brand_logo']))<img class="landing-logo" src="{{ asset($data['brand_logo']) }}" alt="{{ $data['brand_name'] }}" width="220" height="65" loading="lazy">@else{{ $data['brand_name'] }}@endif</a>@if(!empty($data['contact_location']))<p>{{ $data['contact_location'] }}</p>@endif @if(!empty($data['brand_tagline']))<p>{{ $data['brand_tagline'] }}</p>@endif</div><nav class="footer-links" aria-label="Contacto y enlaces">@if($hasPrimaryDestination)<a class="landing-footer-cta" href="{{ $primaryButtonUrl }}">{{ $data['button_label'] }} @include('pages.landing.icon', ['name' => $buttonIcon])</a>@endif @if($data['whatsapp'])<a href="https://wa.me/{{ $data['whatsapp'] }}" target="_blank" rel="noopener noreferrer">WhatsApp @include('pages.landing.icon', ['name' => 'chat-bubble-left-right'])</a>@endif @if(!empty($data['instagram_url']))<a href="{{ $data['instagram_url'] }}" target="_blank" rel="noopener noreferrer">Instagram @include('pages.landing.icon', ['name' => 'arrow-up-right'])</a>@endif @if(!empty($data['contact_email']))<a href="mailto:{{ $data['contact_email'] }}">{{ $data['contact_email'] }}</a>@endif @foreach($navigation as $link)<a href="{{ $link['url'] }}">{{ $link['label'] }}</a>@endforeach @if(!empty($data['privacy_url']))<a href="{{ $data['privacy_url'] }}">Privacidad</a>@endif @if(!empty($data['terms_url']))<a href="{{ $data['terms_url'] }}">Términos legales</a>@endif</nav><small>© {{ now()->year }} {{ $data['brand_name'] }}<br>{{ $data['footer_note'] ?? 'Todos los precios en soles (PEN).' }}<span class="footer-credit">Desarrollado por <a href="https://odymcompany.com/" target="_blank" rel="noopener noreferrer">ODYMCOMPANY</a></span></small></footer>
-    @if($data['sticky_cta'] && $hasPrimaryDestination)<div class="mobile-cta floating-cta" data-floating-cta><span class="floating-cta-note">{{ $data['brand_name'] }}</span><a class="landing-button" href="{{ $primaryButtonUrl }}">{{ $data['button_label'] }} @include('pages.landing.icon', ['name' => $buttonIcon])</a></div>@endif
+    <footer class="landing-footer"><div class="footer-brand"><a href="#main-content" class="landing-brand">@if(!empty($data['brand_logo']))<img class="landing-logo" src="{{ asset($data['brand_logo']) }}" alt="{{ $data['brand_name'] }}" width="220" height="65" loading="lazy">@else{{ $data['brand_name'] }}@endif</a>@if(!empty($data['contact_location']))<p>{{ $data['contact_location'] }}</p>@endif @if(!empty($data['brand_tagline']))<p>{{ $data['brand_tagline'] }}</p>@endif</div><nav class="footer-links" aria-label="Contacto y enlaces">@if($hasPrimaryDestination)<a class="landing-footer-cta" href="{{ $primaryButtonUrl }}">{{ $data['button_label'] }} @include('pages.landing.icon', ['name' => $buttonIcon])</a>@endif @if($whatsappUrl)<a href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">WhatsApp @include('pages.landing.icon', ['name' => 'whatsapp'])</a>@endif @if(!empty($data['instagram_url']))<a href="{{ $data['instagram_url'] }}" target="_blank" rel="noopener noreferrer">Instagram @include('pages.landing.icon', ['name' => 'arrow-up-right'])</a>@endif @if(!empty($data['contact_email']))<a href="mailto:{{ $data['contact_email'] }}">{{ $data['contact_email'] }}</a>@endif @foreach($navigation as $link)<a href="{{ $link['url'] }}">{{ $link['label'] }}</a>@endforeach @if(!empty($data['privacy_url']))<a href="{{ $data['privacy_url'] }}">Privacidad</a>@endif @if(!empty($data['terms_url']))<a href="{{ $data['terms_url'] }}">Términos legales</a>@endif</nav><small>© {{ now()->year }} {{ $data['brand_name'] }}<br>{{ $data['footer_note'] ?? 'Todos los precios en soles (PEN).' }}<span class="footer-credit">Desarrollado por <a href="https://odymcompany.com/" target="_blank" rel="noopener noreferrer">ODYMCOMPANY</a></span></small></footer>
+    @if($showPrimaryFloating)<div class="mobile-cta floating-cta" data-floating-cta><span class="floating-cta-note">{{ $data['brand_name'] }}</span><a class="landing-button" href="{{ $primaryButtonUrl }}">{{ $data['button_label'] }} @include('pages.landing.icon', ['name' => $buttonIcon])</a></div>@endif
+    @if($showWhatsappFloating)
+        <x-site.whatsapp-link :url="$whatsappUrl" :floating="true" />
+    @endif
 </body>
 </html>

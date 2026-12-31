@@ -110,6 +110,86 @@ class WeddingLandingTest extends TestCase
         }
     }
 
+    public function test_whatsapp_contact_mode_and_number_are_previewed_before_replacing_the_published_form(): void
+    {
+        $data = app(LandingContent::class)->defaults('wedding');
+        unset($data['contact_mode'], $data['whatsapp_floating']);
+        $data['whatsapp'] = '51987654321';
+        $landing = $this->landing($data, published: true);
+        $publicUrl = '/lp/'.$landing->slug;
+        $adminUrl = '/admin/landings/'.$landing->id;
+        $floatingLink = '//a[contains(concat(" ", normalize-space(@class), " "), " landing-whatsapp--floating ")]';
+        $inlineLink = '//*[@id="contacto"]//a[normalize-space(.)="Contactar por WhatsApp"]';
+        $message = rawurlencode('Hola, estoy organizando mi boda y me gustaría recibir más información sobre sus paquetes de fotografía y la disponibilidad para nuestra fecha. ¡Gracias!');
+
+        $public = $this->get($publicUrl)->assertOk()->assertSee('data-lead-form', false);
+        $document = $this->document($public->getContent());
+        $this->assertSame('https://wa.me/51987654321?text='.$message, $document->evaluate('string('.$floatingLink.'/@href)'));
+        $this->assertSame('WhatsApp', $document->evaluate('normalize-space('.$floatingLink.')'));
+        $this->assertCount(0, $document->query($inlineLink));
+
+        $this->actingAs($this->owner())->get($adminUrl.'/edit')->assertOk()
+            ->assertSee('name="data[contact_mode]"', false)
+            ->assertSee('name="data[whatsapp]"', false)
+            ->assertSee('name="data[whatsapp_floating]"', false);
+        $data = array_replace($data, ['contact_mode' => 'whatsapp', 'whatsapp' => '51912345678']);
+        $this->put($adminUrl, ['name' => $landing->name, 'revision' => 1, 'data' => $data])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->get($adminUrl.'/preview')->assertOk()->assertSee('Contactar por WhatsApp')
+            ->assertSee('https://wa.me/51912345678?text='.$message)->assertDontSee('data-lead-form', false);
+        $this->get($publicUrl)->assertOk()->assertSee('data-lead-form', false)
+            ->assertSee('https://wa.me/51987654321?text='.$message)->assertDontSee('https://wa.me/51912345678');
+
+        $this->post($adminUrl.'/publish', ['revision' => $landing->fresh()->revision])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $public = $this->get($publicUrl)->assertOk()->assertDontSee('data-lead-form', false);
+        $document = $this->document($public->getContent());
+        foreach ([$floatingLink, $inlineLink] as $link) {
+            $this->assertCount(1, $document->query($link.'[@target="_blank" and contains(@rel, "noopener")]'));
+            $this->assertSame('https://wa.me/51912345678?text='.$message, $document->evaluate('string('.$link.'/@href)'));
+            $this->assertCount(1, $document->query($link.'//svg[@data-icon="whatsapp"]'));
+        }
+
+        $data['whatsapp_floating'] = false;
+        $this->post($adminUrl.'/preview', ['data' => $data])->assertOk()
+            ->assertSee('Contactar por WhatsApp')->assertDontSee('landing-whatsapp--floating', false);
+    }
+
+    public function test_whatsapp_only_publication_requires_a_contact_number_while_the_form_does_not(): void
+    {
+        $data = array_replace(app(LandingContent::class)->defaults('wedding'), ['whatsapp' => '']);
+        $landing = $this->landing($data, published: true);
+        $adminUrl = '/admin/landings/'.$landing->id;
+
+        $this->get('/lp/'.$landing->slug)->assertOk()->assertSee('data-lead-form', false)
+            ->assertDontSee('landing-whatsapp--floating', false)->assertDontSee('https://wa.me/');
+
+        $data['contact_mode'] = 'whatsapp';
+        $this->actingAs($this->owner())->put($adminUrl, ['name' => $landing->name, 'revision' => 1, 'data' => $data])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->get($adminUrl.'/preview')->assertOk()->assertDontSee('data-lead-form', false)->assertDontSee('https://wa.me/');
+        $this->post($adminUrl.'/publish', ['revision' => $landing->fresh()->revision])->assertSessionHasErrors('data.whatsapp');
+        $this->get('/lp/'.$landing->slug)->assertOk()->assertSee('data-lead-form', false);
+    }
+
+    public function test_main_site_floating_whatsapp_uses_the_published_brand_number(): void
+    {
+        SiteSetting::create([
+            'section' => 'branding', 'revision' => 1,
+            'published' => ['phone_link' => '51987654321'],
+            'draft' => ['phone_link' => '51912345678'],
+        ]);
+
+        $public = $this->get('/')->assertOk()->assertDontSee('51912345678');
+        $document = $this->document($public->getContent());
+        $floating = '//a[contains(concat(" ", normalize-space(@class), " "), " landing-whatsapp--floating ")]';
+        $this->assertCount(1, $document->query($floating.'[@target="_blank"]//svg[@data-icon="whatsapp"]'));
+        $url = $document->evaluate('string('.$floating.'/@href)');
+        $this->assertStringStartsWith('https://wa.me/51987654321?text=', $url);
+        $this->assertStringContainsString('paquetes de fotografía y la disponibilidad', rawurldecode($url));
+    }
+
     public function test_budget_estimator_requires_enabled_real_rates_and_preserves_administrative_pricing_controls(): void
     {
         $data = app(LandingContent::class)->defaults('wedding');

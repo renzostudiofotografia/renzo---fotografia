@@ -23,8 +23,10 @@
             <p><a href="mailto:{{ $site->get('branding.email') }}">{{ $site->get('branding.email') }}</a></p>
             <div class="footer-socials">
                 <a href="{{ $site->get('branding.instagram') }}" target="_blank" rel="noopener noreferrer">Instagram</a>
-                <span class="social-divider">•</span>
-                <a href="https://wa.me/{{ $site->get('branding.phone_link') }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                @if($whatsappUrl = $site->whatsappUrl())
+                    <span class="social-divider">•</span>
+                    <a href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                @endif
             </div>
         </div>
     </div>

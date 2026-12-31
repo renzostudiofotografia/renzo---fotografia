@@ -45,6 +45,16 @@ class WeddingInquiryTest extends TestCase
         ];
     }
 
+    public function test_whatsapp_only_landings_do_not_accept_form_submissions(): void
+    {
+        Notification::fake();
+        $landing = $this->landing(overrides: ['contact_mode' => 'whatsapp', 'whatsapp' => '51987654321']);
+
+        $this->postJson('/lp/'.$landing->slug.'/leads', $this->leadData())->assertNotFound();
+        $this->assertDatabaseCount('landing_leads', 0);
+        Notification::assertNothingSent();
+    }
+
     public function test_successful_inquiry_snapshots_the_original_published_experience_index_and_campaign_attribution_once(): void
     {
         Notification::fake();
